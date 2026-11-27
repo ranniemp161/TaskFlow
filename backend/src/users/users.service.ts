@@ -6,6 +6,15 @@ import { matchesDatabaseError } from '../database/matches-database-error';
 import { PaginationQueryDto } from '../common/dto/pagination-query.dto';
 import { CreateUserDto } from './dto/create-user.dto';
 
+// Never select password_hash for API responses.
+const publicColumns = {
+  id: users.id,
+  name: users.name,
+  email: users.email,
+  createdAt: users.createdAt,
+  updatedAt: users.updatedAt,
+};
+
 @Injectable()
 export class UsersService {
   constructor(private readonly databaseService: DatabaseService) {}
@@ -15,7 +24,7 @@ export class UsersService {
       const [user] = await this.databaseService.db
         .insert(users)
         .values(input)
-        .returning();
+        .returning(publicColumns);
       return user;
     } catch (error) {
       if (matchesDatabaseError(error, '23505', 'users_email_unique')) {
@@ -27,7 +36,7 @@ export class UsersService {
 
   findAll(query: PaginationQueryDto) {
     return this.databaseService.db
-      .select()
+      .select(publicColumns)
       .from(users)
       .orderBy(asc(users.createdAt), asc(users.id))
       .limit(query.limit)

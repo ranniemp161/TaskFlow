@@ -1,14 +1,16 @@
 import Link from "next/link";
-import type { Project } from "@/lib/types";
+import type { Project, User } from "@/lib/types";
 
 type Props = {
   projects: Project[];
   selectedId: string;
   ready: boolean;
   peopleCount: number;
+  user: User;
   onSelectProject: (id: string) => void;
   onNewProject: () => void;
   onAddPerson: () => void;
+  onSignOut: () => void;
 };
 
 export function Sidebar({
@@ -16,9 +18,11 @@ export function Sidebar({
   selectedId,
   ready,
   peopleCount,
+  user,
   onSelectProject,
   onNewProject,
   onAddPerson,
+  onSignOut,
 }: Props) {
   return (
     <aside className="sidebar">
@@ -70,6 +74,14 @@ export function Sidebar({
         <button onClick={onAddPerson}>
           + Add person <span>{peopleCount}</span>
         </button>
+        <div className="account">
+          <span>
+            Signed in as <strong>{user.name}</strong>
+          </span>
+          <button className="sign-out" onClick={onSignOut}>
+            Sign out
+          </button>
+        </div>
         <p>Small steps. Steady progress.</p>
       </div>
     </aside>

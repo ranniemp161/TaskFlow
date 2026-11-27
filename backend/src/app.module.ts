@@ -6,6 +6,7 @@ import { DatabaseModule } from './database/database.module';
 import { TasksModule } from './tasks/tasks.module';
 import { UsersModule } from './users/users.module';
 import { ProjectsModule } from './projects/projects.module';
+import { AuthModule } from './auth/auth.module';
 
 @Module({
   imports: [
@@ -13,6 +14,7 @@ import { ProjectsModule } from './projects/projects.module';
       isGlobal: true,
     }),
     DatabaseModule,
+    AuthModule,
     TasksModule,
     UsersModule,
     ProjectsModule,

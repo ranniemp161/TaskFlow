@@ -1,4 +1,17 @@
-import { test, expect } from "@playwright/test";
+import { test, expect, type Page } from "@playwright/test";
+
+const signedInUser = {
+  id: "5d1c2b7e-0000-4000-8000-000000000001",
+  name: "Rannie",
+  email: "rannie@example.com",
+};
+
+/** Registered after a test's own /api mock, so it takes priority. */
+async function signedIn(page: Page) {
+  await page.route("**/api/auth/me", (route) =>
+    route.fulfill({ json: signedInUser }),
+  );
+}
 
 test("create people, projects, and tasks; edit, filter, delete; mobile layout", async ({
   page,
@@ -46,6 +59,7 @@ test("create people, projects, and tasks; edit, filter, delete; mobile layout", 
     tasks = tasks.filter((task) => task.id !== id);
     return route.fulfill({ status: 204 });
   });
+  await signedIn(page);
 
   await page.goto("/");
   await page.getByRole("button", { name: "Add your first person" }).click();
@@ -73,7 +87,9 @@ test("create people, projects, and tasks; edit, filter, delete; mobile layout", 
     .click();
   await page.getByLabel("Title", { exact: true }).fill("Finish the MVP");
   await page.getByLabel("Description").fill("Verify the full local workflow.");
-  await page.getByRole("combobox", { name: "Assignee", exact: true }).selectOption(userId);
+  await page
+    .getByRole("combobox", { name: "Assignee", exact: true })
+    .selectOption(userId);
   await page.getByRole("button", { name: "Create task", exact: true }).click();
   await expect(
     page.getByRole("button", { name: /Finish the MVP Verify/ }),
@@ -143,12 +159,88 @@ test("API failures are visible and can be retried", async ({ page }) => {
         : { json: [] },
     ),
   );
+  await signedIn(page);
   await page.goto("/");
-  await expect(page.getByRole("main").getByRole("alert")).toContainText("could not reach");
+  await expect(page.getByRole("main").getByRole("alert")).toContainText(
+    "could not reach",
+  );
   failed = false;
   await page.getByRole("button", { name: "Retry", exact: true }).click();
   await expect(page.getByRole("main").getByRole("alert")).toHaveCount(0);
   await expect(
     page.getByRole("button", { name: "Add your first person" }),
   ).toBeVisible();
+});
+
+test("first visit creates the account; sign out and sign back in", async ({
+  page,
+}) => {
+  let session = false;
+  let accountExists = false;
+  await page.route("**/api/**", async (route) => {
+    const path = new URL(route.request().url()).pathname;
+    if (path === "/api/auth/me")
+      return route.fulfill(
+        session
+          ? { json: signedInUser }
+          : { status: 401, json: { message: "Please sign in to continue." } },
+      );
+    if (path === "/api/auth/status")
+      return route.fulfill({ json: { registrationOpen: !accountExists } });
+    if (path === "/api/auth/register") {
+      expect(route.request().postDataJSON()).toEqual({
+        name: "Rannie",
+        email: "rannie@example.com",
+        password: "a long enough password",
+      });
+      accountExists = session = true;
+      return route.fulfill({ status: 201, json: { user: signedInUser } });
+    }
+    if (path === "/api/auth/login") {
+      const { password } = route.request().postDataJSON();
+      if (password !== "a long enough password")
+        return route.fulfill({
+          status: 401,
+          json: { message: "Invalid email or password." },
+        });
+      session = true;
+      return route.fulfill({ json: { user: signedInUser } });
+    }
+    if (path === "/api/auth/logout") {
+      session = false;
+      return route.fulfill({ status: 204 });
+    }
+    if (!session)
+      return route.fulfill({ status: 401, json: { message: "Sign in" } });
+    return route.fulfill({ json: [] });
+  });
+
+  await page.goto("/");
+  await expect(
+    page.getByRole("heading", { name: "Create your account" }),
+  ).toBeVisible();
+  await page.getByLabel("Name").fill("Rannie");
+  await page.getByLabel("Email").fill("rannie@example.com");
+  await page.getByLabel("Password").fill("a long enough password");
+  await page.getByRole("button", { name: "Create account" }).click();
+
+  await expect(page.getByText("Signed in as")).toContainText("Rannie");
+  await expect(
+    page.getByRole("button", { name: "Add your first person" }),
+  ).toBeVisible();
+
+  await page.getByRole("button", { name: "Sign out" }).click();
+  await expect(page.getByRole("heading", { name: "Sign in" })).toBeVisible();
+  await expect(page.getByLabel("Name")).toHaveCount(0);
+
+  await page.getByLabel("Email").fill("rannie@example.com");
+  await page.getByLabel("Password").fill("wrong password");
+  await page.getByRole("button", { name: "Sign in" }).click();
+  await expect(page.locator("form").getByRole("alert")).toContainText(
+    "Invalid email or password.",
+  );
+
+  await page.getByLabel("Password").fill("a long enough password");
+  await page.getByRole("button", { name: "Sign in" }).click();
+  await expect(page.getByText("Signed in as")).toContainText("Rannie");
 });
