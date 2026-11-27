@@ -1,0 +1,11 @@
+[Unit]
+Description=Weekly renewal check for the TaskFlow certificate
+
+[Timer]
+OnCalendar=weekly
+RandomizedDelaySec=1h
+# Run a missed check at the next boot (the VM is often off).
+Persistent=true
+
+[Install]
+WantedBy=timers.target

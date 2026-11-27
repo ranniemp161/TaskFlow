@@ -1,0 +1,8 @@
+[Unit]
+Description=Renew TaskFlow Tailscale certificate
+After=network-online.target tailscaled.service
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/renew-taskflow-cert
