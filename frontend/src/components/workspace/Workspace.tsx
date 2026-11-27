@@ -88,7 +88,7 @@ export function Workspace({ user, onSignOut }: Props) {
       />
 
       <main>
-        <Topbar projectName={ws.project?.name} />
+        <Topbar projectName={ws.project?.name} userName={user.name} />
         <div className="content">
           <PageHeading project={ws.project} onAddTask={() => openTask()} />
           {ws.error && <ErrorAlert message={ws.error} onRetry={ws.retry} />}

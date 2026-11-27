@@ -69,6 +69,8 @@ fi
 chmod 600 /etc/ssl/private/taskflow.key
 
 step "NGINX sites"
+install -m 644 "$HERE/nginx/taskflow-ratelimit.conf" /etc/nginx/conf.d/taskflow-ratelimit.conf
+install -m 644 "$HERE/nginx/taskflow-upstream.conf" /etc/nginx/snippets/taskflow-upstream.conf
 install -m 644 "$HERE/nginx/taskflow-proxy.conf" /etc/nginx/snippets/taskflow-proxy.conf
 install -m 644 "$HERE/nginx/taskflow.conf" /etc/nginx/sites-available/taskflow
 install -m 644 "$HERE/nginx/taskflow-tailnet.conf" /etc/nginx/sites-available/taskflow-tailnet

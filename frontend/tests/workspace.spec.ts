@@ -219,6 +219,20 @@ test("first visit creates the account; sign out and sign back in", async ({
   await expect(
     page.getByRole("heading", { name: "Create your account" }),
   ).toBeVisible();
+  await page.screenshot({ path: "test-results/auth-register.png" });
+  // Empty submit: errors appear only now, and are linked for screen readers.
+  await expect(page.getByText("Enter your name.")).toBeHidden();
+  await page.getByRole("button", { name: "Create account" }).click();
+  await expect(page.getByText("Enter your name.")).toBeVisible();
+  await expect(page.getByLabel("Name")).toHaveAttribute("aria-invalid", "true");
+  await expect(page.getByLabel("Name")).toHaveAccessibleDescription(
+    /Enter your name/,
+  );
+  await page.screenshot({ path: "test-results/auth-field-errors.png" });
+  await page.getByRole("button", { name: "Show password" }).click();
+  await expect(page.getByLabel("Password")).toHaveAttribute("type", "text");
+  await page.getByRole("button", { name: "Show password" }).click();
+  await expect(page.getByLabel("Password")).toHaveAttribute("type", "password");
   await page.getByLabel("Name").fill("Rannie");
   await page.getByLabel("Email").fill("rannie@example.com");
   await page.getByLabel("Password").fill("a long enough password");
@@ -240,6 +254,14 @@ test("first visit creates the account; sign out and sign back in", async ({
     "Invalid email or password.",
   );
 
+  await page.setViewportSize({ width: 390, height: 844 });
+  expect(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth <= window.innerWidth,
+    ),
+  ).toBe(true);
+  await page.screenshot({ path: "test-results/auth-signin-mobile.png" });
+  await page.setViewportSize({ width: 1280, height: 720 });
   await page.getByLabel("Password").fill("a long enough password");
   await page.getByRole("button", { name: "Sign in" }).click();
   await expect(page.getByText("Signed in as")).toContainText("Rannie");

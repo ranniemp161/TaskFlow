@@ -29,7 +29,9 @@ If a Tailscale machine named `ubuntu-vps-lab` already exists in the admin consol
 |---|---|
 | `compose.yaml` | `/opt/taskflow/compose.yaml` |
 | `docker/daemon.json` | `/etc/docker/daemon.json` (log rotation) |
-| `nginx/taskflow-proxy.conf` | `/etc/nginx/snippets/` |
+| `nginx/taskflow-ratelimit.conf` | `/etc/nginx/conf.d/` (per-IP sign-in limit zone) |
+| `nginx/taskflow-upstream.conf` | `/etc/nginx/snippets/` (proxy settings) |
+| `nginx/taskflow-proxy.conf` | `/etc/nginx/snippets/` (routing, sign-in rate limit) |
 | `nginx/taskflow.conf` | `/etc/nginx/sites-available/taskflow` (127.0.0.1:8443, self-signed) |
 | `nginx/taskflow-tailnet.conf` | `/etc/nginx/sites-available/taskflow-tailnet` (Let's Encrypt via Tailscale) |
 | `tailscale/renew-taskflow-cert` | `/usr/local/sbin/` |

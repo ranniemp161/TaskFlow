@@ -1,8 +1,9 @@
 # TaskFlow interface
-A focused local task workspace: project navigation on the left, task list in the main area, native dialogs for creation and edits.
+A focused personal task workspace: a sign-in gate, project navigation on the left, the task list in the main area, and native dialogs for creating and editing.
 
-Palette: slate navigation #233750, ink #26364b, muted text #6d7888, blue action #365dc5, paper #f6f8fb, white surfaces #ffffff. Status colors convey work state; no decorative gradients.
-Typography: Segoe UI/system sans, compact readable body, strong project heading. No external font download is required.
-Layout: left-aligned project rail → project heading and owner → filters → task rows → pagination. On mobile the rail becomes a horizontal project selector, and rows stack status below the title.
-Principles: prioritize real tasks over dashboard statistics; provide actionable empty states; preserve visible keyboard focus, native dialog focus handling, explicit destructive confirmation, and reduced motion.
-
+Palette (tokens in `frontend/src/app/globals.css`): light surfaces (page `#f6f7fb`, cards `#ffffff`, subtle `#f8f9fc`, borders `#e7e9f1`), ink `#141a2e`, muted text `#6b7286`, indigo accent `#4f46e5` with soft `#eef0ff`. Status colors carry meaning: To do is neutral, In progress is indigo (half-filled dot), Done is green (filled check); errors are red. Gradients (indigo → violet) are reserved for brand moments: the logo mark, the sign-in panel and the welcome card.
+Typography: Inter (bundled at build time by `next/font`, so there are no runtime font requests), falling back to system sans. 14px body, bold tight-tracked headings.
+Shape: 10–12px radius for controls and cards, 16–20px for panels and dialogs; pill shapes for status, tabs and chips; soft layered shadows.
+Layout: sign-in is a split screen (brand panel + form) that becomes a single card on narrow screens. The workspace runs light sidebar → sticky top bar (breadcrumb, signed-in user) → project heading and owner → segmented status filter and sort → task rows → pagination. On mobile the sidebar becomes a header with horizontal project chips, rows stack status under the title, and dialog buttons stack full width.
+Forms: labelled fields with hints above the input; error text appears only after interaction (`:user-invalid`) and is linked for screen readers; password fields have a Show password toggle.
+Principles: prioritize real tasks over dashboard statistics; provide actionable empty states; preserve visible keyboard focus, native dialog focus handling, explicit destructive confirmation (focus starts on the safe choice), and reduced motion.

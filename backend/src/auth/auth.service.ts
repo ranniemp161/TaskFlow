@@ -1,8 +1,11 @@
 import {
   ForbiddenException,
+  HttpException,
+  HttpStatus,
   Injectable,
   UnauthorizedException,
 } from '@nestjs/common';
+import { LoginThrottle } from './login-throttle';
 import { and, eq, gt, isNotNull, lt, sql } from 'drizzle-orm';
 import { DatabaseService } from '../database/database.service';
 import { sessions, users } from '../database/schema';
@@ -29,7 +32,10 @@ export class AuthService {
   // so response timing doesn't reveal which emails have accounts.
   private dummyHash?: Promise<string>;
 
-  constructor(private readonly databaseService: DatabaseService) {}
+  constructor(
+    private readonly databaseService: DatabaseService,
+    private readonly loginThrottle: LoginThrottle,
+  ) {}
 
   private get db() {
     return this.databaseService.db;
@@ -70,6 +76,20 @@ export class AuthService {
   }
 
   async login(input: LoginDto): Promise<SessionResponse> {
+    // Checked before any password hashing, so a locked email costs nothing.
+    const throttleKey = input.email.toLowerCase();
+    const waitMs = this.loginThrottle.retryAfterMs(throttleKey);
+    if (waitMs > 0) {
+      const minutes = Math.ceil(waitMs / 60_000);
+      throw new HttpException(
+        {
+          statusCode: HttpStatus.TOO_MANY_REQUESTS,
+          message: `Too many failed sign-in attempts. Try again in ${minutes} minute${minutes === 1 ? '' : 's'}.`,
+        },
+        HttpStatus.TOO_MANY_REQUESTS,
+      );
+    }
+
     const [account] = await this.db
       .select({ ...authUserColumns, passwordHash: users.passwordHash })
       .from(users)
@@ -85,8 +105,10 @@ export class AuthService {
       ? await verifyPassword(input.password, account.passwordHash)
       : await this.spendEqualTime(input.password);
     if (!account || !valid) {
+      this.loginThrottle.recordFailure(throttleKey);
       throw new UnauthorizedException('Invalid email or password.');
     }
+    this.loginThrottle.reset(throttleKey);
 
     // Housekeeping: drop this user's expired sessions.
     await this.db
@@ -130,13 +152,11 @@ export class AuthService {
   private async startSession(user: AuthUser): Promise<SessionResponse> {
     const token = newSessionToken();
     const expiresAt = new Date(Date.now() + SESSION_TTL_MS);
-    await this.db
-      .insert(sessions)
-      .values({
-        userId: user.id,
-        tokenHash: hashSessionToken(token),
-        expiresAt,
-      });
+    await this.db.insert(sessions).values({
+      userId: user.id,
+      tokenHash: hashSessionToken(token),
+      expiresAt,
+    });
     return { user, token, expiresAt };
   }
 

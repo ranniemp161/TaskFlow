@@ -1,5 +1,6 @@
-import type { FormEvent } from "react";
+import { useId, type FormEvent } from "react";
 import { useDialog } from "@/hooks/useDialog";
+import { useFieldErrors } from "@/hooks/useFieldErrors";
 import type { DialogKind, Task, User } from "@/lib/types";
 import { FormError } from "@/components/ui/Alerts";
 import { ProjectFields, TaskFields, UserFields } from "./FormFields";
@@ -46,6 +47,8 @@ export function FormDialog({
   onSubmit,
 }: Props) {
   const ref = useDialog(kind !== null);
+  const fieldsRef = useFieldErrors<HTMLDivElement>();
+  const titleId = useId();
 
   function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -62,47 +65,53 @@ export function FormDialog({
   return (
     <dialog
       ref={ref}
+      aria-labelledby={titleId}
       onCancel={(event) => {
         if (busy) event.preventDefault();
         else onClose();
       }}
     >
-      {kind && copy && (
-        <form onSubmit={handleSubmit} key={kind + (editing?.id || "")}>
-          <div className="dialog-heading">
-            <h2>{isEdit ? "Edit task" : copy.title}</h2>
-            <button
-              type="button"
-              className="icon-button"
-              aria-label="Close dialog"
-              disabled={busy}
-              onClick={onClose}
-            >
-              ×
-            </button>
-          </div>
-          <p className="dialog-description">{copy.description}</p>
-          <FormError message={error} />
-          <fieldset disabled={busy}>
-            {kind === "user" && <UserFields />}
-            {kind === "project" && <ProjectFields users={users} />}
-            {kind === "task" && <TaskFields users={users} editing={editing} />}
-          </fieldset>
-          <div className="dialog-actions">
-            <button
-              type="button"
-              className="secondary"
-              disabled={busy}
-              onClick={onClose}
-            >
-              Cancel
-            </button>
-            <button className="primary" disabled={busy}>
-              {busy ? "Saving…" : isEdit ? "Save changes" : copy.submit}
-            </button>
-          </div>
-        </form>
-      )}
+      {/* Stays mounted while forms swap, so error syncing keeps working. */}
+      <div ref={fieldsRef}>
+        {kind && copy && (
+          <form onSubmit={handleSubmit} key={kind + (editing?.id || "")}>
+            <div className="dialog-heading">
+              <h1 id={titleId}>{isEdit ? "Edit task" : copy.title}</h1>
+              <button
+                type="button"
+                className="icon-button"
+                aria-label="Close dialog"
+                disabled={busy}
+                onClick={onClose}
+              >
+                ×
+              </button>
+            </div>
+            <p className="dialog-description">{copy.description}</p>
+            <FormError message={error} />
+            <fieldset disabled={busy}>
+              {kind === "user" && <UserFields />}
+              {kind === "project" && <ProjectFields users={users} />}
+              {kind === "task" && (
+                <TaskFields users={users} editing={editing} />
+              )}
+            </fieldset>
+            <div className="dialog-actions">
+              <button
+                type="button"
+                className="secondary"
+                disabled={busy}
+                onClick={onClose}
+              >
+                Cancel
+              </button>
+              <button className="primary" disabled={busy}>
+                {busy ? "Saving…" : isEdit ? "Save changes" : copy.submit}
+              </button>
+            </div>
+          </form>
+        )}
+      </div>
     </dialog>
   );
 }

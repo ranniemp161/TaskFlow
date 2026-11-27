@@ -94,14 +94,11 @@ describe('Authentication (real database)', () => {
   });
 
   it('gives a logged-in user access, without ever exposing password hashes', async () => {
-    await http()
-      .get('/auth/me')
-      .set(bearer(firstToken))
-      .expect(200, {
-        id: personId,
-        name: 'Rannie',
-        email: 'rannie@example.com',
-      });
+    await http().get('/auth/me').set(bearer(firstToken)).expect(200, {
+      id: personId,
+      name: 'Rannie',
+      email: 'rannie@example.com',
+    });
 
     const people = await http()
       .get('/users')
@@ -150,5 +147,16 @@ describe('Authentication (real database)', () => {
       expiresAt: new Date(Date.now() - 1000),
     });
     await http().get('/auth/me').set(bearer('expired-token')).expect(401);
+  });
+
+  it('locks an email after 5 failed sign-ins, even for the right password', async () => {
+    const attempt = (password: string) =>
+      http()
+        .post('/auth/login')
+        .send({ email: 'RANNIE@example.com', password });
+
+    for (let i = 0; i < 5; i++) await attempt('guess-' + i).expect(401);
+    const locked = await attempt('a long enough password').expect(429);
+    expect(locked.body.message).toMatch(/Too many failed sign-in attempts/);
   });
 });
