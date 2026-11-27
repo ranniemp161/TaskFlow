@@ -1,17 +1,24 @@
 import { Body, Controller, Get, Post, Query } from '@nestjs/common';
-import { UsersService } from './users.service';
-import { CreateUserDto } from './dto/create-user.dto';
+import { CurrentUser } from '../auth/decorators';
+import type { AuthUser } from '../auth/auth.types';
 import { PaginationQueryDto } from '../common/dto/pagination-query.dto';
+import { CreateUserDto } from './dto/create-user.dto';
+import { UsersService } from './users.service';
 
 @Controller('users')
 export class UsersController {
   constructor(private readonly service: UsersService) {}
+
   @Post()
-  create(@Body() input: CreateUserDto) {
-    return this.service.create(input);
+  create(@CurrentUser() account: AuthUser, @Body() input: CreateUserDto) {
+    return this.service.create(account.id, input);
   }
+
   @Get()
-  findAll(@Query() query: PaginationQueryDto) {
-    return this.service.findAll(query);
+  findAll(
+    @CurrentUser() account: AuthUser,
+    @Query() query: PaginationQueryDto,
+  ) {
+    return this.service.findAll(account.id, query);
   }
 }

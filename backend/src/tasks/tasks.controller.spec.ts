@@ -12,6 +12,7 @@ import { TasksService } from './tasks.service';
 describe('TasksController HTTP contract', () => {
   let app: INestApplication;
   const id = 'c0d4952d-9fe5-4659-9694-72979113f747';
+  const accountId = '11111111-2222-4333-8444-555555555555';
   const task = { id, title: 'First task', projectId: id, status: 'todo' };
   const service = {
     create: jest.fn(),
@@ -27,6 +28,11 @@ describe('TasksController HTTP contract', () => {
       providers: [{ provide: TasksService, useValue: service }],
     }).compile();
     app = module.createNestApplication();
+    // Stand in for AuthGuard: every request comes from this signed-in account.
+    app.use((req: { user?: unknown }, _res: unknown, next: () => void) => {
+      req.user = { id: accountId, name: 'Owner', email: 'owner@example.com' };
+      next();
+    });
     // Match main.ts so these requests exercise production validation options.
     app.useGlobalPipes(
       new ValidationPipe({
@@ -58,7 +64,10 @@ describe('TasksController HTTP contract', () => {
       .send(input)
       .expect(201)
       .expect(task);
-    expect(service.create).toHaveBeenCalledWith(expect.objectContaining(input));
+    expect(service.create).toHaveBeenCalledWith(
+      accountId,
+      expect.objectContaining(input),
+    );
   });
 
   it.each([
@@ -76,6 +85,7 @@ describe('TasksController HTTP contract', () => {
   it('supplies default list options', async () => {
     await request(app.getHttpServer()).get('/tasks').expect(200).expect([task]);
     expect(service.findAll).toHaveBeenCalledWith(
+      accountId,
       expect.objectContaining({
         page: 1,
         limit: 20,
@@ -97,6 +107,7 @@ describe('TasksController HTTP contract', () => {
       })
       .expect(200);
     expect(service.findAll).toHaveBeenCalledWith(
+      accountId,
       expect.objectContaining({
         page: 2,
         limit: 5,
@@ -127,7 +138,7 @@ describe('TasksController HTTP contract', () => {
       .get(`/tasks/${id}`)
       .expect(200)
       .expect(task);
-    expect(service.findOne).toHaveBeenCalledWith(id);
+    expect(service.findOne).toHaveBeenCalledWith(accountId, id);
   });
 
   it('updates task status', async () => {
@@ -137,6 +148,7 @@ describe('TasksController HTTP contract', () => {
       .expect(200)
       .expect({ ...task, status: 'done' });
     expect(service.update).toHaveBeenCalledWith(
+      accountId,
       id,
       expect.objectContaining({ status: 'done' }),
     );
@@ -177,6 +189,7 @@ describe('TasksController HTTP contract', () => {
       .send(input)
       .expect(200);
     expect(service.update).toHaveBeenCalledWith(
+      accountId,
       id,
       expect.objectContaining(input),
     );
@@ -205,7 +218,7 @@ describe('TasksController HTTP contract', () => {
       .delete(`/tasks/${id}`)
       .expect(204);
     expect(response.text).toBe('');
-    expect(service.remove).toHaveBeenCalledWith(id);
+    expect(service.remove).toHaveBeenCalledWith(accountId, id);
   });
 
   it.each(['get', 'patch', 'delete'] as const)(

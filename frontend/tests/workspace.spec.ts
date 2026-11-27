@@ -186,7 +186,7 @@ test("first visit creates the account; sign out and sign back in", async ({
           : { status: 401, json: { message: "Please sign in to continue." } },
       );
     if (path === "/api/auth/status")
-      return route.fulfill({ json: { registrationOpen: !accountExists } });
+      return route.fulfill({ json: { firstAccount: !accountExists } });
     if (path === "/api/auth/register") {
       expect(route.request().postDataJSON()).toEqual({
         name: "Rannie",
@@ -246,6 +246,14 @@ test("first visit creates the account; sign out and sign back in", async ({
   await page.getByRole("button", { name: "Sign out" }).click();
   await expect(page.getByRole("heading", { name: "Sign in" })).toBeVisible();
   await expect(page.getByLabel("Name")).toHaveCount(0);
+
+  // Sign-up stays open: switch to "Create account" and back.
+  await page.getByRole("button", { name: "Create an account" }).click();
+  await expect(
+    page.getByRole("heading", { name: "Create your account" }),
+  ).toBeVisible();
+  await page.getByRole("button", { name: "Sign in" }).click();
+  await expect(page.getByRole("heading", { name: "Sign in" })).toBeVisible();
 
   await page.getByLabel("Email").fill("rannie@example.com");
   await page.getByLabel("Password").fill("wrong password");

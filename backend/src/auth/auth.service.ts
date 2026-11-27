@@ -1,14 +1,16 @@
+import { randomUUID } from 'node:crypto';
 import {
-  ForbiddenException,
+  ConflictException,
   HttpException,
   HttpStatus,
   Injectable,
   UnauthorizedException,
 } from '@nestjs/common';
 import { LoginThrottle } from './login-throttle';
-import { and, eq, gt, isNotNull, lt, sql } from 'drizzle-orm';
+import { and, eq, gt, isNotNull, isNull, lt, sql } from 'drizzle-orm';
 import { DatabaseService } from '../database/database.service';
-import { sessions, users } from '../database/schema';
+import { matchesDatabaseError } from '../database/matches-database-error';
+import { projects, sessions, users } from '../database/schema';
 import type { AuthUser, SessionResponse } from './auth.types';
 import type { LoginDto } from './dto/login.dto';
 import type { RegisterDto } from './dto/register.dto';
@@ -20,11 +22,6 @@ import {
 } from './session-token';
 
 const authUserColumns = { id: users.id, name: users.name, email: users.email };
-
-const registrationClosed = () =>
-  new ForbiddenException(
-    'Registration is closed. Sign in with the existing account.',
-  );
 
 @Injectable()
 export class AuthService {
@@ -41,8 +38,8 @@ export class AuthService {
     return this.databaseService.db;
   }
 
-  /** Registration is open until the first account exists. */
-  async registrationOpen(): Promise<boolean> {
+  /** True until the first account exists, so the app can open on sign-up. */
+  async isFirstAccount(): Promise<boolean> {
     const [account] = await this.db
       .select({ id: users.id })
       .from(users)
@@ -52,27 +49,38 @@ export class AuthService {
   }
 
   /**
-   * Creates the first (and only) login account, then logs it in.
-   * If a person with this email already exists, they gain a password instead.
-   * The "no account exists yet" check runs inside the same SQL statement.
+   * Creates a login account with its own private workspace, then logs it in.
+   * The account is also the first person in that workspace (it owns itself).
    */
   async register(input: RegisterDto): Promise<SessionResponse> {
-    // Cheap check first, so closed registration never costs a password hash.
-    if (!(await this.registrationOpen())) throw registrationClosed();
     const passwordHash = await hashPassword(input.password);
-    const result = await this.db.execute<AuthUser>(sql`
-      INSERT INTO users (name, email, password_hash)
-      SELECT ${input.name}::text, ${input.email}::text, ${passwordHash}::text
-      WHERE NOT EXISTS (SELECT 1 FROM users WHERE password_hash IS NOT NULL)
-      ON CONFLICT (email) DO UPDATE
-        SET password_hash = EXCLUDED.password_hash, updated_at = now()
-        WHERE users.password_hash IS NULL
-      RETURNING id, name, email
-    `);
-    // No row: another registration won the race between the check and here.
-    const user = result.rows[0];
-    if (!user) throw registrationClosed();
-    return this.startSession(user);
+    const id = randomUUID();
+    let account: AuthUser;
+    try {
+      [account] = await this.db
+        .insert(users)
+        .values({ id, accountId: id, ...input, passwordHash })
+        .returning(authUserColumns);
+    } catch (error) {
+      if (matchesDatabaseError(error, '23505', 'users_login_email_unique')) {
+        throw new ConflictException(
+          'An account with this email already exists. Sign in instead.',
+        );
+      }
+      throw error;
+    }
+
+    // Data from before accounts existed has no owner; the first sign-up gets it.
+    await this.db
+      .update(users)
+      .set({ accountId: id })
+      .where(isNull(users.accountId));
+    await this.db
+      .update(projects)
+      .set({ accountId: id })
+      .where(isNull(projects.accountId));
+
+    return this.startSession(account);
   }
 
   async login(input: LoginDto): Promise<SessionResponse> {

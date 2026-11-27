@@ -33,9 +33,11 @@ export function Sidebar({
         TaskFlow
       </Link>
       <div className="workspace-label">
-        <span className="workspace-avatar">W</span>
+        <span className="workspace-avatar" aria-hidden="true">
+          {user.name.slice(0, 1).toUpperCase()}
+        </span>
         <div>
-          My workspace<small>Local workspace</small>
+          {user.name.split(" ")[0]}’s workspace<small>Private to you</small>
         </div>
       </div>
       <div className="rail-heading">

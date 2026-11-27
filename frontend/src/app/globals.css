@@ -1443,3 +1443,21 @@ dialog h1 {
     transition-duration: 0.1s;
   }
 }
+
+/* Switch between "Sign in" and "Create account" */
+.auth-switch {
+  margin-top: 18px;
+  text-align: center;
+  color: var(--muted);
+  font-size: 14px;
+}
+.auth-switch button {
+  padding: 2px 4px;
+  border-radius: 6px;
+  background: none;
+  color: var(--accent);
+  font-weight: 600;
+}
+.auth-switch button:hover {
+  text-decoration: underline;
+}

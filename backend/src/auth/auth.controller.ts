@@ -17,11 +17,11 @@ import { RegisterDto } from './dto/register.dto';
 export class AuthController {
   constructor(private readonly authService: AuthService) {}
 
-  /** Tells the frontend whether to show "create account" or "sign in". */
+  /** Tells the frontend whether to open on "create account" (no accounts yet) or "sign in". */
   @Public()
   @Get('status')
   async status() {
-    return { registrationOpen: await this.authService.registrationOpen() };
+    return { firstAccount: await this.authService.isFirstAccount() };
   }
 
   @Public()

@@ -3,61 +3,130 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
-import { and, desc, asc, eq } from 'drizzle-orm';
-import { ListTasksQueryDto } from './dto/list-tasks-query.dto';
+import { and, asc, desc, eq, inArray } from 'drizzle-orm';
 import { DatabaseService } from '../database/database.service';
-import { CreateTaskDto } from './dto/create-task.dto';
-import { UpdateTaskDto } from './dto/update-task.dto';
 import { tasks } from '../database/schema';
+import { ProjectsService } from '../projects/projects.service';
+import { UsersService } from '../users/users.service';
+import { CreateTaskDto } from './dto/create-task.dto';
+import { ListTasksQueryDto } from './dto/list-tasks-query.dto';
+import { UpdateTaskDto } from './dto/update-task.dto';
 
+const projectMissing = () =>
+  new BadRequestException('projectId must reference an existing project');
+const assigneeMissing = () =>
+  new BadRequestException('assigneeId must reference an existing user');
+const taskMissing = (id: string) =>
+  new NotFoundException(`Task with ID ${id} not found`);
+
+/**
+ * Tasks in one account's private workspace. A task belongs to an account
+ * through its project; another account's task, project or person is treated
+ * exactly like one that doesn't exist.
+ */
 @Injectable()
 export class TasksService {
-  constructor(private readonly databaseService: DatabaseService) {}
-  // create task
-  async create(createTaskDto: CreateTaskDto) {
-    const [task] = await this.databaseService.db
+  constructor(
+    private readonly databaseService: DatabaseService,
+    private readonly projectsService: ProjectsService,
+    private readonly usersService: UsersService,
+  ) {}
+
+  private get db() {
+    return this.databaseService.db;
+  }
+
+  /** Matches only tasks whose project is in this account's workspace. */
+  private inWorkspace(accountId: string) {
+    return inArray(
+      tasks.projectId,
+      this.projectsService.idsInWorkspace(accountId),
+    );
+  }
+
+  private async checkAssignee(accountId: string, assigneeId?: string | null) {
+    if (
+      assigneeId &&
+      !(await this.usersService.isInWorkspace(accountId, assigneeId))
+    ) {
+      throw assigneeMissing();
+    }
+  }
+
+  async create(accountId: string, input: CreateTaskDto) {
+    if (
+      !(await this.projectsService.isInWorkspace(accountId, input.projectId))
+    ) {
+      throw projectMissing();
+    }
+    await this.checkAssignee(accountId, input.assigneeId);
+    const [task] = await this.db
       .insert(tasks)
-      .values(createTaskDto)
+      .values(input)
       .returning()
       .catch((error: unknown) => this.handleWriteError(error));
-
     return task;
   }
 
-  // find by id
-  async findOne(id: string) {
-    const [task] = await this.databaseService.db
+  async findOne(accountId: string, id: string) {
+    const [task] = await this.db
       .select()
       .from(tasks)
-      .where(eq(tasks.id, id));
-
-    if (!task) {
-      throw new NotFoundException(`Task with ID ${id} not found`);
-    }
-
+      .where(and(eq(tasks.id, id), this.inWorkspace(accountId)));
+    if (!task) throw taskMissing(id);
     return task;
   }
 
-  // update task
-  async update(id: string, updateTaskDto: UpdateTaskDto) {
-    const [task] = await this.databaseService.db
+  async update(accountId: string, id: string, input: UpdateTaskDto) {
+    await this.checkAssignee(accountId, input.assigneeId);
+    const [task] = await this.db
       .update(tasks)
-      .set({
-        ...updateTaskDto,
-        updatedAt: new Date(),
-      })
-      .where(eq(tasks.id, id))
+      .set({ ...input, updatedAt: new Date() })
+      .where(and(eq(tasks.id, id), this.inWorkspace(accountId)))
       .returning()
       .catch((error: unknown) => this.handleWriteError(error));
-
-    if (!task) {
-      throw new NotFoundException(`Task with ID ${id} not found`);
-    }
-
+    if (!task) throw taskMissing(id);
     return task;
   }
-  // Translate only known reference failures; preserve unrelated database errors.
-  // The database checks references atomically, including concurrent deletion.
+
+  async remove(accountId: string, id: string) {
+    const [deleted] = await this.db
+      .delete(tasks)
+      .where(and(eq(tasks.id, id), this.inWorkspace(accountId)))
+      .returning();
+    if (!deleted) throw taskMissing(id);
+    return deleted;
+  }
+
+  findAll(accountId: string, query: ListTasksQueryDto) {
+    const { page, limit, status, projectId, sortBy, order } = query;
+    const sortColumn = {
+      createdAt: tasks.createdAt,
+      updatedAt: tasks.updatedAt,
+      title: tasks.title,
+    }[sortBy];
+
+    return this.db
+      .select()
+      .from(tasks)
+      .where(
+        and(
+          this.inWorkspace(accountId),
+          status ? eq(tasks.status, status) : undefined,
+          projectId ? eq(tasks.projectId, projectId) : undefined,
+        ),
+      )
+      .orderBy(
+        order === 'asc' ? asc(sortColumn) : desc(sortColumn),
+        asc(tasks.id),
+      )
+      .limit(limit)
+      .offset((page - 1) * limit);
+  }
+
+  // The checks above run before the write; if the project or assignee is
+  // deleted in between, the foreign key still rejects it. Translate only
+  // those reference failures and preserve every other database error.
   private handleWriteError(error: unknown): never {
     let current = error;
     const seen = new Set<unknown>();
@@ -73,68 +142,14 @@ export class TasksService {
         'constraint' in current
       ) {
         if (current.constraint === 'tasks_project_id_projects_id_fk') {
-          throw new BadRequestException(
-            'projectId must reference an existing project',
-          );
+          throw projectMissing();
         }
         if (current.constraint === 'tasks_assignee_id_users_id_fk') {
-          throw new BadRequestException(
-            'assigneeId must reference an existing user',
-          );
+          throw assigneeMissing();
         }
       }
       current = 'cause' in current ? current.cause : undefined;
     }
     throw error;
-  }
-
-  // delete task
-  async remove(id: string) {
-    const [deletedTask] = await this.databaseService.db
-      .delete(tasks)
-      .where(eq(tasks.id, id))
-      .returning();
-
-    if (!deletedTask) {
-      throw new NotFoundException(`Task with ID ${id} not found`);
-    }
-
-    return deletedTask;
-  }
-
-  // query taks:
-
-  async findAll(query: ListTasksQueryDto) {
-    const {
-      page = 1,
-      limit = 20,
-      status,
-      projectId,
-      sortBy = 'createdAt',
-      order = 'desc',
-    } = query;
-
-    const offset = (page - 1) * limit;
-
-    const whereCondition = and(
-      status ? eq(tasks.status, status) : undefined,
-      projectId ? eq(tasks.projectId, projectId) : undefined,
-    );
-
-    const sortColumn = {
-      createdAt: tasks.createdAt,
-      updatedAt: tasks.updatedAt,
-      title: tasks.title,
-    }[sortBy];
-
-    const sortDirection = order === 'asc' ? asc(sortColumn) : desc(sortColumn);
-
-    return this.databaseService.db
-      .select()
-      .from(tasks)
-      .where(whereCondition)
-      .orderBy(sortDirection, asc(tasks.id))
-      .limit(limit)
-      .offset(offset);
   }
 }

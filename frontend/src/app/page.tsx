@@ -15,9 +15,7 @@ export default function Home() {
     return <Workspace user={state.user} onSignOut={signOut} />;
 
   if (state.status === "signed-out")
-    return (
-      <AuthScreen registrationOpen={state.registrationOpen} onSubmit={signIn} />
-    );
+    return <AuthScreen firstAccount={state.firstAccount} onSubmit={signIn} />;
 
   return (
     <main className="auth-screen">

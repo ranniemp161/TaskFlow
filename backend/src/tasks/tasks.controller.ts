@@ -11,42 +11,50 @@ import {
   Post,
   Query,
 } from '@nestjs/common';
-
-import { TasksService } from './tasks.service';
+import { CurrentUser } from '../auth/decorators';
+import type { AuthUser } from '../auth/auth.types';
 import { CreateTaskDto } from './dto/create-task.dto';
-import { UpdateTaskDto } from './dto/update-task.dto';
 import { ListTasksQueryDto } from './dto/list-tasks-query.dto';
+import { UpdateTaskDto } from './dto/update-task.dto';
+import { TasksService } from './tasks.service';
+
 @Controller('tasks')
 export class TasksController {
   constructor(private readonly tasksService: TasksService) {}
 
   @Post()
-  create(@Body() createTaskDto: CreateTaskDto) {
-    return this.tasksService.create(createTaskDto);
+  create(@CurrentUser() account: AuthUser, @Body() input: CreateTaskDto) {
+    return this.tasksService.create(account.id, input);
   }
 
   @Get()
-  findAll(@Query() query: ListTasksQueryDto) {
-    return this.tasksService.findAll(query);
+  findAll(@CurrentUser() account: AuthUser, @Query() query: ListTasksQueryDto) {
+    return this.tasksService.findAll(account.id, query);
   }
 
   @Get(':id')
-  findOne(@Param('id', new ParseUUIDPipe()) id: string) {
-    return this.tasksService.findOne(id);
+  findOne(
+    @CurrentUser() account: AuthUser,
+    @Param('id', new ParseUUIDPipe()) id: string,
+  ) {
+    return this.tasksService.findOne(account.id, id);
   }
 
   @Patch(':id')
   update(
+    @CurrentUser() account: AuthUser,
     @Param('id', new ParseUUIDPipe()) id: string,
-    @Body() updateTaskDto: UpdateTaskDto,
+    @Body() input: UpdateTaskDto,
   ) {
-    return this.tasksService.update(id, updateTaskDto);
+    return this.tasksService.update(account.id, id, input);
   }
 
-  // delete
   @Delete(':id')
   @HttpCode(HttpStatus.NO_CONTENT)
-  remove(@Param('id', new ParseUUIDPipe()) id: string) {
-    return this.tasksService.remove(id);
+  remove(
+    @CurrentUser() account: AuthUser,
+    @Param('id', new ParseUUIDPipe()) id: string,
+  ) {
+    return this.tasksService.remove(account.id, id);
   }
 }

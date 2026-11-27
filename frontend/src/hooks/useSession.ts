@@ -5,7 +5,7 @@ import type { User } from "@/lib/types";
 export type SessionState =
   | { status: "loading" }
   | { status: "error"; message: string }
-  | { status: "signed-out"; registrationOpen: boolean }
+  | { status: "signed-out"; firstAccount: boolean }
   | { status: "signed-in"; user: User };
 
 export type Credentials = { name?: string; email: string; password: string };
@@ -20,10 +20,10 @@ export function useSession() {
 
   const showSignIn = useCallback(async () => {
     try {
-      const { registrationOpen } = await api<{ registrationOpen: boolean }>(
+      const { firstAccount } = await api<{ firstAccount: boolean }>(
         "auth/status",
       );
-      setState({ status: "signed-out", registrationOpen });
+      setState({ status: "signed-out", firstAccount });
     } catch (err) {
       setState({ status: "error", message: errorMessage(err) });
     }
@@ -46,12 +46,12 @@ export function useSession() {
   }, [attempt, showSignIn]);
 
   // Any request that comes back 401 while signed in (e.g. an expired
-  // session) returns to sign-in. An account exists, so registration is closed.
+  // session) returns to sign-in. An account exists, so open on "Sign in".
   useEffect(() => {
     const onUnauthorized = () =>
       setState((current) =>
         current.status === "signed-in"
-          ? { status: "signed-out", registrationOpen: false }
+          ? { status: "signed-out", firstAccount: false }
           : current,
       );
     window.addEventListener(UNAUTHORIZED_EVENT, onUnauthorized);
